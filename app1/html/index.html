@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Application 1 - Web Server</title>
+</head>
+<body>
+    <h1>Application 1 - Nginx Web Server</h1>
+    <p>This is a sample web application being monitored by Zabbix.</p>
+    <p>Server time: <span id="time"></span></p>
+    
+    <script>
+        document.getElementById('time').textContent = new Date().toLocaleString();
+    </script>
+</body>
+</html>

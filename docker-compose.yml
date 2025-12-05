@@ -1,0 +1,129 @@
+version: '3.8'
+
+services:
+  # Zabbix Database
+  zabbix-db:
+    image: postgres:15
+    container_name: zabbix-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: zabbix-password
+      POSTGRES_DB: zabbix
+    volumes:
+      - zabbix_db_data:/var/lib/postgresql/data
+    networks:
+      - zabbix-net
+
+  # Zabbix Server
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-6.4-latest
+    container_name: zabbix-server
+    restart: unless-stopped
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: zabbix-password
+      POSTGRES_DB: zabbix
+    ports:
+      - "10051:10051"
+    depends_on:
+      - zabbix-db
+    networks:
+      - zabbix-net
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+
+  # Zabbix Web Interface
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-6.4-latest
+    container_name: zabbix-web
+    restart: unless-stopped
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: zabbix-password
+      POSTGRES_DB: zabbix
+      ZBX_SERVER_HOST: zabbix-server
+      PHP_TZ: "UTC"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - zabbix-db
+      - zabbix-server
+    networks:
+      - zabbix-net
+
+  # Application 1 - Web Server (Nginx)
+  app1-webserver:
+    image: nginx:alpine
+    container_name: app1-webserver
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    volumes:
+      - ./app1/html:/usr/share/nginx/html
+    networks:
+      - zabbix-net
+    labels:
+      - "zabbix.monitor=true"
+
+  # Zabbix Agent for App1
+  zabbix-agent-app1:
+    image: zabbix/zabbix-agent2:alpine-6.4-latest
+    container_name: zabbix-agent-app1
+    restart: unless-stopped
+    environment:
+      ZBX_HOSTNAME: app1-webserver
+      ZBX_SERVER_HOST: zabbix-server
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - zabbix-server
+    networks:
+      - zabbix-net
+    privileged: true
+    pid: host
+
+  # Application 2 - Database Server (PostgreSQL)
+  app2-database:
+    image: postgres:15
+    container_name: app2-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppassword
+      POSTGRES_DB: appdb
+    volumes:
+      - app2_db_data:/var/lib/postgresql/data
+    networks:
+      - zabbix-net
+    labels:
+      - "zabbix.monitor=true"
+
+  # Zabbix Agent for App2
+  zabbix-agent-app2:
+    image: zabbix/zabbix-agent2:alpine-6.4-latest
+    container_name: zabbix-agent-app2
+    restart: unless-stopped
+    environment:
+      ZBX_HOSTNAME: app2-database
+      ZBX_SERVER_HOST: zabbix-server
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - zabbix-server
+    networks:
+      - zabbix-net
+    privileged: true
+    pid: host
+
+volumes:
+  zabbix_db_data:
+  app2_db_data:
+
+networks:
+  zabbix-net:
+    driver: bridge
